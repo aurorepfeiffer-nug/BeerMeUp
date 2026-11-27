@@ -1249,6 +1249,7 @@ function openTasting(pre){
       <label>Ton souvenir <span class="small">(facultatif)</span><textarea name="comment" placeholder="Le goût, avec qui, l’ambiance…">${esc(pre.comment || '')}</textarea></label>
       <div class="row"><button type="button" class="btn ghost" id="tPhotoBtn">📷 ${pre.photoId ? 'Changer la photo' : 'Ajouter une photo'}</button>${pre.photoId ? '<button type="button" class="btn ghost" id="tPhotoDel">Retirer la photo</button>' : ''}</div>
       <img id="tPrev" class="prev" alt="" hidden>
+      <p style="margin:8px 0 0;text-align:center"><button type="button" class="link small" id="tKeep" hidden>📲 Garder aussi dans mes photos</button></p>
       <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Annuler</button><button type="submit" class="btn primary">${edit ? 'Enregistrer' : 'Tamponner !'}</button></div>
     </form>`);
   const f = $('#tForm');
@@ -1489,7 +1490,7 @@ function quickForBar(id, guessed, beer){
 }
 $('#photoInput').addEventListener('change', async e => {
   const file = e.target.files && e.target.files[0]; e.target.value = ''; if (!file) return;
-  try { pendingPhoto = await compress(file); pendingPhotoRemoved = false; const p = $('#tPrev'); if (p) { p.src = pendingPhoto; p.hidden = false; } }
+  try { pendingPhoto = await compress(file); pendingPhotoRemoved = false; const p = $('#tPrev'); if (p) { p.src = pendingPhoto; p.hidden = false; } const k = $('#tKeep'); if (k) { k.hidden = false; k.onclick = () => savePicture(file); } }
   catch(err){ toast("Je n'arrive pas à lire cette image."); }
 });
 
@@ -1500,13 +1501,23 @@ function locateBar(b, done){
   }, () => toast("Je n'ai pas eu accès à ta position."), {enableHighAccuracy:true, timeout:12000, maximumAge:60000});
 }
 
+/* garder une photo dans la pellicule du téléphone */
+function dataUrlToFile(d, name){ const parts = d.split(','), mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg', bin = atob(parts[1]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new File([u], name, {type:mime}); }
+function photoName(t){ return ('Beer Me Up - ' + (t.beer || 'souvenir') + ' - ' + (t.date || iso(today()))).replace(/[\/:*?"<>|]/g, '').trim() + '.jpg'; }
+async function savePicture(file){
+  try { if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file]}); return; } }
+  catch(e){ if (e && e.name === 'AbortError') return; }
+  download(file, file.name); toast('Photo téléchargée 📷');
+}
+
 /* fiche d'un tampon */
 async function openDetail(id){
   const t = state.tastings.find(x => x.id === id); if (!t) return;
   const b = t.barId ? barById(t.barId) : null;
   showSheet(`<div style="transform:rotate(${rot(t)}deg)" class="detail-stamp">${stampSvg(t)}</div>
     <h3 style="text-align:center">${esc(t.beer)}</h3>
-    <img id="dImg" class="prev" alt="" hidden style="margin:0 0 12px">
+    <img id="dImg" class="prev" alt="" hidden style="margin:0 0 8px">
+    <p style="margin:0 0 12px;text-align:center"><button type="button" class="btn ghost sm" id="dSave" hidden>📲 Enregistrer dans mes photos</button></p>
     ${t.comment ? `<div class="souvenir">${esc(t.comment)}</div>` : ''}
     <ul class="facts">
       ${t.brewery ? `<li><span>Brasserie</span><span>${esc(t.brewery)}</span></li>` : ''}
@@ -1518,7 +1529,7 @@ async function openDetail(id){
       <li><span>Ta note</span><span class="gold">${t.rating ? stars(t.rating) : 'pas notée'}</span></li>
     </ul>
     <div class="sheet-actions"><button class="btn danger" id="dDel">Supprimer</button><button class="btn ghost" id="dEdit">Modifier</button><button class="btn primary" data-close>Fermer</button></div>`);
-  if (t.photoId) { const p = await getPhoto(t.photoId); if (p && $('#dImg')) { $('#dImg').src = p.data; $('#dImg').hidden = false; } }
+  if (t.photoId) { const p = await getPhoto(t.photoId); if (p && $('#dImg')) { $('#dImg').src = p.data; $('#dImg').hidden = false; $('#dSave').hidden = false; $('#dSave').onclick = () => savePicture(dataUrlToFile(p.data, photoName(t))); } }
   $('#dEdit').onclick = () => openTasting(Object.assign({}, t));
   $('#dDel').onclick = () => {
     const i = state.tastings.findIndex(x => x.id === id); if (i < 0) return;
